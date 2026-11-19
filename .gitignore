@@ -1,0 +1,13 @@
+venv/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+*.db
+*.sqlite
+documents/master_resume/*
+documents/generated_resumes/
+.idea/
