@@ -1,5 +1,6 @@
 
 from app.routes import resume
+from app.routes import job
 from fastapi import FastAPI
 
 app = FastAPI(
@@ -9,6 +10,7 @@ app = FastAPI(
 )
 
 app.include_router(resume.router)
+app.include_router(job.router)
 
 @app.get("/")
 def home():
