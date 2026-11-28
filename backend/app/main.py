@@ -1,7 +1,10 @@
 
+from fastapi import FastAPI
+
 from app.routes import resume
 from app.routes import job
-from fastapi import FastAPI
+from app.routes import matching
+
 
 app = FastAPI(
     title="JobPilot AI",
@@ -9,8 +12,12 @@ app = FastAPI(
     version="1.0.0"
 )
 
+
+# Register API routers
 app.include_router(resume.router)
 app.include_router(job.router)
+app.include_router(matching.router)
+
 
 @app.get("/")
 def home():
