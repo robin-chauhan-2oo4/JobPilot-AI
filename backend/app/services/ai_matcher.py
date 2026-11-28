@@ -1,7 +1,10 @@
+
 import json
 import logging
 import os
+import re
 from pathlib import Path
+from typing import Literal
 
 from dotenv import load_dotenv
 from google import genai
@@ -10,15 +13,17 @@ from pydantic import BaseModel, Field
 
 from app.schemas.matching import (
     CategoryScore,
+    EligibilityAssessment,
     EvidenceItem,
     OverallMatch,
-    ResumeJobMatch
+    RequirementStatus,
+    ResumeJobMatch,
 )
 
 
-# --------------------------------------------------
+# ==================================================
 # 1. LOAD ENVIRONMENT VARIABLES
-# --------------------------------------------------
+# ==================================================
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 load_dotenv(BASE_DIR / ".env")
@@ -29,15 +34,32 @@ API_KEYS = [
     key.strip()
     for key in os.getenv(
         "GEMINI_API_KEYS",
-        os.getenv("GEMINI_API_KEY", "")
+        os.getenv("GEMINI_API_KEY", ""),
     ).split(",")
     if key.strip()
 ]
 
 
-# --------------------------------------------------
-# 2. AI RESPONSE SCHEMA
-# --------------------------------------------------
+# ==================================================
+# 2. GEMINI RESPONSE SCHEMAS
+# ==================================================
+
+class RequirementCandidate(BaseModel):
+    requirement: str
+
+    requirement_type: Literal[
+        "experience",
+        "education",
+        "skill",
+        "other",
+    ]
+
+    mandatory: bool = True
+
+    job_quote: str = Field(
+        description="Exact quote copied from the job description."
+    )
+
 
 class AIAnalysisResult(BaseModel):
     skills: CategoryScore
@@ -46,39 +68,50 @@ class AIAnalysisResult(BaseModel):
     projects: CategoryScore
     responsibilities: CategoryScore
 
+    requirements: list[RequirementCandidate] = Field(
+        default_factory=list
+    )
+
     strengths: list[str] = Field(default_factory=list)
     skill_gaps: list[str] = Field(default_factory=list)
-    improvement_suggestions: list[str] = Field(default_factory=list)
+
+    improvement_suggestions: list[str] = Field(
+        default_factory=list
+    )
 
 
-# --------------------------------------------------
+# ==================================================
 # 3. MATCHING WEIGHTS
-# --------------------------------------------------
+# ==================================================
 
 MATCHING_WEIGHTS = {
     "skills": 30,
     "experience": 20,
     "projects": 25,
     "education": 10,
-    "responsibilities": 15
+    "responsibilities": 15,
 }
 
 
-# --------------------------------------------------
-# 4. CALCULATE OVERALL COMPATIBILITY
-# --------------------------------------------------
+# ==================================================
+# 4. OVERALL COMPATIBILITY SCORE
+# ==================================================
 
-def calculate_overall_score(analysis: AIAnalysisResult) -> float:
+def calculate_overall_score(
+    analysis: AIAnalysisResult
+) -> float:
+
     total_weight = 0
     weighted_score = 0
 
     for category_name, weight in MATCHING_WEIGHTS.items():
-        category_result = getattr(analysis, category_name)
 
-        if category_result.score is None:
+        category = getattr(analysis, category_name)
+
+        if category.score is None:
             continue
 
-        weighted_score += category_result.score * weight
+        weighted_score += category.score * weight
         total_weight += weight
 
     if total_weight == 0:
@@ -87,87 +120,106 @@ def calculate_overall_score(analysis: AIAnalysisResult) -> float:
     return round(weighted_score / total_weight, 2)
 
 
-# --------------------------------------------------
-# 5. GENERATE RECOMMENDATION
-# --------------------------------------------------
-
 def generate_recommendation(score: float) -> str:
+
     if score >= 80:
         return "Strong match"
+
     elif score >= 65:
         return "Good potential match"
+
     elif score >= 45:
         return "Partial match"
 
     return "Low match"
 
 
-# --------------------------------------------------
-# 6. COLLECT TEXT FROM SOURCE DATA
-# --------------------------------------------------
+# ==================================================
+# 5. COLLECT AND NORMALIZE SOURCE TEXT
+# ==================================================
 
 def collect_text_values(data) -> list[str]:
-    """Recursively collect string values from dictionaries and lists."""
+
     values = []
 
     if isinstance(data, dict):
+
         for value in data.values():
             values.extend(collect_text_values(value))
 
     elif isinstance(data, list):
+
         for item in data:
             values.extend(collect_text_values(item))
 
     elif isinstance(data, str):
+
         values.append(data)
 
     return values
 
 
-# --------------------------------------------------
-# 7. ADD EVIDENCE FOR EXPLICITLY LISTED SKILLS
-# --------------------------------------------------
+def normalize_text(value: str) -> str:
+
+    return re.sub(
+        r"[^a-z0-9]+",
+        "",
+        value.casefold()
+    )
+
+
+# ==================================================
+# 6. SKILL EVIDENCE
+# ==================================================
+
+def find_resume_evidence(
+    category: CategoryScore,
+    item: str
+) -> list[EvidenceItem]:
+
+    target = normalize_text(item)
+
+    return [
+        evidence
+        for evidence in category.supporting_evidence
+        if evidence.source.strip().casefold() == "resume"
+        and normalize_text(evidence.item) == target
+    ]
+
 
 def ensure_skill_evidence(
     analysis: AIAnalysisResult,
     resume: dict
 ) -> None:
-    """
-    If Gemini marks a skill as matched and that skill is explicitly
-    present in resume.skills, add evidence using the exact resume text.
 
-    This does not create evidence for skills that are not listed.
-    """
     resume_skills = resume.get("skills", [])
 
     if not isinstance(resume_skills, list):
         return
 
     for matched_skill in analysis.skills.matched_items:
-        normalized_match = matched_skill.strip().casefold()
 
-        # Do not add duplicate resume evidence.
-        already_has_resume_evidence = any(
-            evidence.item.strip().casefold() == normalized_match
-            and evidence.source.strip().casefold() == "resume"
-            for evidence in analysis.skills.supporting_evidence
+        existing_evidence = find_resume_evidence(
+            analysis.skills,
+            matched_skill
         )
 
-        if already_has_resume_evidence:
+        if existing_evidence:
             continue
 
-        # Only use a skill that actually exists in resume.skills.
         actual_skill = next(
             (
                 skill.strip()
                 for skill in resume_skills
                 if isinstance(skill, str)
-                and skill.strip().casefold() == normalized_match
+                and normalize_text(skill)
+                == normalize_text(matched_skill)
             ),
             None
         )
 
         if actual_skill:
+
             analysis.skills.supporting_evidence.append(
                 EvidenceItem(
                     item=matched_skill,
@@ -178,15 +230,16 @@ def ensure_skill_evidence(
             )
 
 
-# --------------------------------------------------
-# 8. VALIDATE AI-GENERATED EVIDENCE
-# --------------------------------------------------
+# ==================================================
+# 7. VALIDATE AI-GENERATED EVIDENCE
+# ==================================================
 
 def validate_evidence(
     analysis: AIAnalysisResult,
     resume: dict,
     job: dict
 ) -> bool:
+
     source_text = {
         "resume": collect_text_values(resume),
         "job_description": collect_text_values(job)
@@ -205,14 +258,16 @@ def validate_evidence(
     ]
 
     for category_name in categories:
-        category = getattr(analysis, category_name)
-        evidence_items = category.supporting_evidence
 
-        # A. Validate every evidence quote against its declared source.
-        for evidence in evidence_items:
+        category = getattr(analysis, category_name)
+
+        # Validate every evidence quote.
+        for evidence in category.supporting_evidence:
+
             source = evidence.source.strip().casefold()
 
             if source not in source_text:
+
                 raise ValueError(
                     f"Invalid evidence source in {category_name}: "
                     f"{evidence.source}"
@@ -221,31 +276,57 @@ def validate_evidence(
             quote = evidence.quote.strip()
 
             if not quote:
+
                 raise ValueError(
                     f"Empty evidence quote in {category_name}"
                 )
 
+            # First check for an exact quote in one field.
             quote_exists = any(
                 quote in text
                 for text in source_text[source]
             )
 
+            # FIX:
+            # Gemini may combine separate fields, for example:
+            # Project name + project description.
+            #
+            # If the exact quote is not found in one field,
+            # compare normalized text across all source fields.
             if not quote_exists:
+
+                combined_source = " ".join(
+                    source_text[source]
+                )
+
+                normalized_quote = normalize_text(quote)
+                normalized_source = normalize_text(
+                    combined_source
+                )
+
+                quote_exists = (
+                    bool(normalized_quote)
+                    and normalized_quote in normalized_source
+                )
+
+            if not quote_exists:
+
                 raise ValueError(
                     f"Evidence quote not found in {source}: {quote}"
                 )
 
-        # B. Every matched item must have corresponding resume evidence.
+        # Every matched item must have resume evidence.
         for matched_item in category.matched_items:
-            normalized_item = matched_item.strip().casefold()
 
             matching_evidence = [
                 evidence
-                for evidence in evidence_items
-                if evidence.item.strip().casefold() == normalized_item
+                for evidence in category.supporting_evidence
+                if normalize_text(evidence.item)
+                == normalize_text(matched_item)
             ]
 
             if not matching_evidence:
+
                 raise ValueError(
                     f"Missing evidence for matched item "
                     f"'{matched_item}' in {category_name}"
@@ -257,14 +338,15 @@ def validate_evidence(
             )
 
             if not has_resume_evidence:
+
                 raise ValueError(
                     f"Matched item '{matched_item}' in "
                     f"{category_name} has no resume evidence"
                 )
 
-            # C. Experience evidence must come from resume.experience,
-            # not merely from resume.skills or another resume section.
+            # Experience evidence must come from the experience section.
             if category_name == "experience":
+
                 has_experience_evidence = any(
                     evidence.source.strip().casefold() == "resume"
                     and any(
@@ -275,20 +357,360 @@ def validate_evidence(
                 )
 
                 if not has_experience_evidence:
+
                     raise ValueError(
                         f"Experience item '{matched_item}' must be "
-                        f"supported by the resume's experience section"
+                        "supported by the resume experience section"
                     )
 
     return True
 
 
-# --------------------------------------------------
-# 9. BUILD AI PROMPT
-# --------------------------------------------------
+# ==================================================
+# 8. ELIGIBILITY ASSESSMENT
+# ==================================================
 
-def build_matching_prompt(resume: dict, job: dict) -> str:
-    # Remove personal contact details before sending data to Gemini.
+
+def evaluate_requirement(
+    requirement_type: str,
+    requirement: str,
+    analysis: AIAnalysisResult,
+    resume: dict,
+    job_quote: str = ""
+):
+    # Map singular requirement type to the actual AI category name.
+    category_name = (
+        "skills" if requirement_type == "skill"
+        else requirement_type
+    )
+
+    category = getattr(analysis, category_name, None)
+
+    # SKILL REQUIREMENT
+    if requirement_type == "skill":
+        if category is None:
+            return (
+                "unclear",
+                "The skill analysis is unavailable.",
+                []
+            )
+
+        matched = {
+            normalize_text(item)
+            for item in category.matched_items
+        }
+
+        missing = {
+            normalize_text(item)
+            for item in category.missing_items
+        }
+
+        target = normalize_text(requirement)
+
+        if target in matched:
+            return (
+                "met",
+                "The resume contains evidence matching this skill.",
+                find_resume_evidence(category, requirement)
+            )
+
+        if target in missing:
+            return (
+                "not_met",
+                "This required skill was identified as missing.",
+                []
+            )
+
+        return (
+            "unclear",
+            "The skill could not be clearly classified.",
+            []
+        )
+
+    if category is None or category.score is None:
+        return (
+            "unclear",
+            "Insufficient information to verify this requirement.",
+            []
+        )
+
+    # EXPERIENCE REQUIREMENT
+    if requirement_type == "experience":
+        evidence = []
+
+        # Evidence of what the employer requires.
+        if job_quote.strip():
+            evidence.append(
+                EvidenceItem(
+                    item=requirement,
+                    source="job_description",
+                    section="experience_required",
+                    quote=job_quote.strip()
+                )
+            )
+
+        # Evidence of the candidate's actual experience.
+        experience_fields = collect_text_values(
+            resume.get("experience", [])
+        )
+
+        for quote in experience_fields:
+            quote = quote.strip()
+
+            if quote:
+                evidence.append(
+                    EvidenceItem(
+                        item=requirement,
+                        source="resume",
+                        section="experience",
+                        quote=quote
+                    )
+                )
+
+        if category.score >= 99.5:
+            return (
+                "met",
+                "The experience analysis indicates the requirement is met.",
+                evidence
+            )
+
+        return (
+            "not_met",
+            "The candidate does not fully meet the stated experience requirement.",
+            evidence
+        )
+
+    # EDUCATION REQUIREMENT
+    if requirement_type == "education":
+        if category.score >= 80:
+            return (
+                "met",
+                "The qualification requirement is sufficiently aligned.",
+                category.supporting_evidence
+            )
+
+        if category.score < 40:
+            return (
+                "not_met",
+                "The qualification requirement is not met.",
+                category.supporting_evidence
+            )
+
+        return (
+            "unclear",
+            "The qualification is partially aligned and needs human review.",
+            category.supporting_evidence
+        )
+
+    # OTHER REQUIREMENTS
+    return (
+        "unclear",
+        "This requirement needs manual verification.",
+        []
+    )
+
+    # ----------------------------------------------
+    # OTHER REQUIREMENTS
+    # ----------------------------------------------
+
+    return (
+        "unclear",
+        "This requirement needs manual verification.",
+        []
+    )
+
+
+def build_eligibility_assessment(
+    analysis: AIAnalysisResult,
+    resume: dict,
+    job: dict
+) -> EligibilityAssessment:
+
+    candidates = []
+    seen = set()
+
+    job_text = collect_text_values(job)
+
+    def add_candidate(candidate: RequirementCandidate):
+
+        key = (
+            candidate.requirement_type,
+            normalize_text(candidate.requirement)
+        )
+
+        if candidate.requirement.strip() and key not in seen:
+
+            seen.add(key)
+            candidates.append(candidate)
+
+    # ----------------------------------------------
+    # REQUIRED SKILLS
+    # ----------------------------------------------
+
+    required_skills = job.get("required_skills", [])
+
+    if isinstance(required_skills, list):
+
+        for skill in required_skills:
+
+            if isinstance(skill, str) and skill.strip():
+
+                add_candidate(
+                    RequirementCandidate(
+                        requirement=skill.strip(),
+                        requirement_type="skill",
+                        mandatory=True,
+                        job_quote=skill.strip()
+                    )
+                )
+
+    # ----------------------------------------------
+    # EXPERIENCE AND EDUCATION
+    # ----------------------------------------------
+
+    structured_requirements = [
+        ("experience_required", "experience"),
+        ("education_required", "education")
+    ]
+
+    for field_name, requirement_type in structured_requirements:
+
+        value = job.get(field_name)
+
+        if isinstance(value, str) and value.strip():
+
+            add_candidate(
+                RequirementCandidate(
+                    requirement=value.strip(),
+                    requirement_type=requirement_type,
+                    mandatory=True,
+                    job_quote=value.strip()
+                )
+            )
+
+    # ----------------------------------------------
+    # ADDITIONAL REQUIREMENTS FROM GEMINI
+    # ----------------------------------------------
+
+    for candidate in analysis.requirements:
+
+        quote = candidate.job_quote.strip()
+
+        quote_exists = any(
+            quote in text
+            for text in job_text
+        )
+
+        if (
+            candidate.mandatory
+            and quote
+            and quote_exists
+        ):
+
+            add_candidate(candidate)
+
+    # ----------------------------------------------
+    # EVALUATE EACH REQUIREMENT
+    # ----------------------------------------------
+
+    results = []
+
+    for candidate in candidates:
+
+        status, assessment, evidence = evaluate_requirement(
+            requirement_type=candidate.requirement_type,
+            requirement=candidate.requirement,
+            analysis=analysis,
+            resume=resume,
+            job_quote=candidate.job_quote
+        )
+
+        results.append(
+            RequirementStatus(
+                requirement=candidate.requirement,
+                status=status,
+                mandatory=candidate.mandatory,
+                assessment=assessment,
+                supporting_evidence=evidence
+            )
+        )
+
+    mandatory = [
+        item
+        for item in results
+        if item.mandatory
+    ]
+
+    unmet = [
+        item.requirement
+        for item in mandatory
+        if item.status == "not_met"
+    ]
+
+    unclear = [
+        item.requirement
+        for item in mandatory
+        if item.status == "unclear"
+    ]
+
+    # ----------------------------------------------
+    # FINAL ELIGIBILITY STATUS
+    # ----------------------------------------------
+
+    if not mandatory:
+
+        status = "needs_review"
+
+        summary = (
+            "No verifiable mandatory requirements were identified. "
+            "Review the job description manually."
+        )
+
+    elif unmet:
+
+        status = "not_eligible"
+
+        summary = (
+            "At least one mandatory requirement is not met. "
+            "The compatibility score does not confirm eligibility."
+        )
+
+    elif unclear:
+
+        status = "needs_review"
+
+        summary = (
+            "Some mandatory requirements could not be verified "
+            "from the available resume."
+        )
+
+    else:
+
+        status = "eligible"
+
+        summary = (
+            "All identified mandatory requirements are supported."
+        )
+
+    return EligibilityAssessment(
+        status=status,
+        summary=summary,
+        mandatory_requirements=results,
+        unmet_requirements=unmet,
+        unclear_requirements=unclear
+    )
+
+
+# ==================================================
+# 9. BUILD AI MATCHING PROMPT
+# ==================================================
+
+def build_matching_prompt(
+    resume: dict,
+    job: dict
+) -> str:
+
+    # Remove personal contact details before sending to Gemini.
     resume_data = {
         key: value
         for key, value in resume.items()
@@ -309,68 +731,59 @@ Evaluate these five categories:
 
 1. SKILLS
 
-Compare required and preferred technical skills.
-Identify matched and missing skills.
-
-SKILL MATCHING RULES:
-
-- A skill explicitly listed in the resume's skills section counts
-  as a skill match.
-- A skill demonstrated in a project also counts as a skill match.
-- A skill demonstrated in professional experience also counts
-  as a skill match.
-- Do not require professional experience for a skill to qualify
-  as a skill match.
+- Compare required and preferred technical skills.
+- A skill explicitly listed in resume.skills counts as a skill match.
+- A skill demonstrated in a project or professional experience also counts.
+- Do not require professional experience for a skill to qualify as a skill match.
 - Do not assume a listed skill represents professional experience.
 - Every matched skill must have supporting evidence from the resume.
-- Do not mark a skill as matched merely because it appears
-  in the job description.
-- Use the exact skill spelling from the resume where possible.
-- If a matched skill appears in resume.skills, cite that exact
-  skill string as evidence.
+- Do not mark a skill as matched merely because it appears in the job description.
+- Use exact skill spelling from the resume where possible.
 
 2. EXPERIENCE
 
-Evaluate professional experience against job requirements.
-
-Consider:
-- Total professional experience duration.
-- Relevant professional responsibilities.
-- Relevance of previous roles.
-- Required versus actual experience.
-
-Distinguish professional experience from project experience.
-
-A skill appearing only in the resume's skills list cannot be used
-as proof of professional experience.
-
-Do not count academic projects as professional employment.
+- Evaluate professional experience duration.
+- Evaluate relevant professional responsibilities.
+- Consider relevance of previous roles.
+- Distinguish professional experience from project experience.
+- A skill in the skills list cannot prove professional experience.
+- Do not count academic projects as professional employment.
 
 3. EDUCATION
 
-Evaluate qualification level and relevance of the candidate's
-field of study to the job requirements.
+- Evaluate qualification level.
+- Evaluate field-of-study relevance.
 
 4. PROJECTS
 
-Evaluate project technologies, complexity and relevance to the job.
-Consider practical experience demonstrated through projects.
-Do not invent project features or technologies.
+- Evaluate project technologies, complexity and relevance.
+- Use project descriptions and technologies as evidence.
+- Do not rely only on project names.
+- Do not invent project features or technologies.
 
 5. RESPONSIBILITIES
 
-Compare the candidate's professional and project responsibilities
-against the job responsibilities.
+- Compare candidate responsibilities with job responsibilities.
+- Mark a responsibility matched only when the resume shows the candidate performed it.
+- Do not use job-description text as proof of candidate ability.
 
-A responsibility can be marked as matched only when the resume
-contains evidence that the candidate performed that activity.
+MANDATORY REQUIREMENT EXTRACTION:
 
-Do not use job-description text as proof that the candidate
-performed a responsibility.
+- Extract additional mandatory requirements explicitly stated in the job description.
+- Include experience, education, skills, certifications, work authorization,
+  location constraints or other requirements when clearly mandatory.
+- Set mandatory=true only when the job description clearly states
+  that the requirement is required or essential.
+- Do not treat preferred, optional, bonus or nice-to-have criteria as mandatory.
+- requirement_type must be experience, education, skill or other.
+- job_quote must be copied exactly from the job description.
+- Never invent requirements.
+- The application separately evaluates required_skills,
+  experience_required and education_required.
 
 EVIDENCE RULES:
 
-Every supporting evidence item must contain:
+Every evidence item must contain:
 - item
 - source
 - section
@@ -379,44 +792,41 @@ Every supporting evidence item must contain:
 SOURCE RULES:
 
 - source must be exactly "resume" or "job_description".
-- For matched skills, use resume evidence.
-- For matched experience, use resume evidence from the
-  professional experience section.
-- For matched education, use resume evidence.
-- For matched projects, use resume evidence.
-- For matched responsibilities, use resume evidence.
-- For missing requirements, use job-description evidence
-  where appropriate.
+- Matched skills must use resume evidence.
+- Matched experience must use resume evidence from the professional experience section.
+- Matched education must use resume evidence.
+- Matched projects must use resume evidence.
+- Matched responsibilities must use resume evidence.
 
 QUOTE RULES:
 
 - Copy quotes exactly from the supplied source.
-- Never invent, paraphrase or reconstruct a supporting quote.
-- Do not use a job-description quote to prove a candidate's ability.
+- Each quote should come from ONE individual resume or job field.
+- Do not combine a project name with its description in one quote.
+- For projects, quote the description or technologies field separately.
+- Never invent, paraphrase or reconstruct a quote.
+- Do not use a job-description quote to prove candidate ability.
 - Every matched item must have at least one supporting evidence item.
-- The evidence item's item field must exactly match its corresponding
-  matched_items entry.
+- The evidence item's item field must match its matched_items entry.
 - If evidence does not exist, do not claim a match.
 
 SCORING RULES:
 
 - Return a score between 0 and 100 for each evaluable category.
-- If information is insufficient, return null for that category's score.
+- If information is insufficient, return null.
 - Do not invent skills, experience, education or project details.
-- Do not assume a skill exists merely because it is related to another.
-- Explain the reasoning behind every category score.
+- Explain the reasoning behind each category score.
 - Put matched items in matched_items.
 - Put missing or unmet items in missing_items.
-- Keep strengths, skill gaps and improvement suggestions factual.
+- Keep strengths, skill_gaps and improvement_suggestions factual.
 - Do not penalize missing information as if it were a confirmed failure.
 
-IMPORTANT DISTINCTION:
+IMPORTANT:
 
-A candidate may have a skill listed in their resume without
-having professional experience using that skill.
+A candidate may have a high compatibility score but still fail a mandatory requirement.
 
-Count the listed skill as a skill match, but evaluate professional
-experience separately.
+Do not calculate the overall score or eligibility status.
+Python calculates them separately.
 
 Return data matching the provided response schema.
 
@@ -426,9 +836,9 @@ CANDIDATE RESUME AND JOB DESCRIPTION:
 """
 
 
-# --------------------------------------------------
+# ==================================================
 # 10. RUN GEMINI MATCHING
-# --------------------------------------------------
+# ==================================================
 
 def analyze_resume_job_match(
     resume: dict,
@@ -436,21 +846,29 @@ def analyze_resume_job_match(
 ) -> ResumeJobMatch:
 
     if not GEMINI_MODEL:
-        raise RuntimeError("GEMINI_MODEL is missing in .env")
+
+        raise RuntimeError(
+            "GEMINI_MODEL is missing in .env"
+        )
 
     if not API_KEYS:
-        raise RuntimeError("Gemini API key is missing in .env")
+
+        raise RuntimeError(
+            "Gemini API key is missing in .env"
+        )
 
     prompt = build_matching_prompt(resume, job)
 
     response = None
     last_error = None
 
-    # Try configured API keys if a Gemini request fails.
+    # Try configured API keys.
     for api_key in API_KEYS:
+
         client = genai.Client(api_key=api_key)
 
         try:
+
             response = client.models.generate_content(
                 model=GEMINI_MODEL,
                 contents=prompt,
@@ -460,69 +878,104 @@ def analyze_resume_job_match(
                     temperature=0.2
                 )
             )
+
             break
 
         except Exception as error:
+
             last_error = error
+
             logging.warning(
                 "Gemini matching request failed. "
                 "Trying another configured key."
             )
 
+        finally:
+
+            client.close()
+
     if response is None:
+
         logging.error(
             "All Gemini matching attempts failed: %s",
             last_error
         )
+
         raise RuntimeError(
             "Unable to complete AI matching. Please try again later."
         ) from last_error
 
-    # Parse Gemini's structured response.
+    # Parse Gemini response.
     if response.parsed is not None:
-        analysis = AIAnalysisResult.model_validate(response.parsed)
+
+        analysis = AIAnalysisResult.model_validate(
+            response.parsed
+        )
 
     elif response.text:
-        analysis = AIAnalysisResult.model_validate_json(response.text)
+
+        analysis = AIAnalysisResult.model_validate_json(
+            response.text
+        )
 
     else:
-        raise ValueError("Gemini returned an empty response.")
 
-    # Add exact evidence for matched skills explicitly listed
-    # in resume.skills when Gemini omitted that evidence.
+        raise ValueError(
+            "Gemini returned an empty response."
+        )
+
+    # Add exact evidence for explicitly listed skills.
     ensure_skill_evidence(
         analysis,
         resume
     )
 
-    # Validate evidence before accepting the analysis.
+    # Validate all AI-generated evidence.
     validate_evidence(
         analysis,
         resume,
         job
     )
 
-    # Calculate overall score in Python.
-    overall_score = calculate_overall_score(analysis)
+    # Calculate compatibility score in Python.
+    overall_score = calculate_overall_score(
+        analysis
+    )
 
-    recommendation = generate_recommendation(overall_score)
+    recommendation = generate_recommendation(
+        overall_score
+    )
 
     summary = (
         f"Candidate compatibility score is "
-        f"{overall_score}%. Recommendation: {recommendation}."
+        f"{overall_score}%. "
+        f"Recommendation: {recommendation}."
     )
 
+    # Calculate eligibility separately in Python.
+    eligibility = build_eligibility_assessment(
+        analysis=analysis,
+        resume=resume,
+        job=job
+    )
+
+    # Return complete matching result.
     return ResumeJobMatch(
+
         overall=OverallMatch(
             score=overall_score,
             recommendation=recommendation,
             summary=summary
         ),
+
+        eligibility=eligibility,
+
         skills=analysis.skills,
         experience=analysis.experience,
         education=analysis.education,
         projects=analysis.projects,
         responsibilities=analysis.responsibilities,
+
         strengths=analysis.strengths,
         skill_gaps=analysis.skill_gaps,
         improvement_suggestions=analysis.improvement_suggestions

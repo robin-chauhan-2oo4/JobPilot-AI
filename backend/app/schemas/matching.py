@@ -82,11 +82,59 @@ class OverallMatch(BaseModel):
 
 
 # --------------------------------------------------
-# 4. COMPLETE AI MATCHING RESPONSE
+# 4. REQUIREMENT STATUS
+# --------------------------------------------------
+
+class RequirementStatus(BaseModel):
+    requirement: str
+
+    status: str = Field(
+        description="met, not_met, or unclear"
+    )
+
+    mandatory: bool = True
+
+    assessment: str
+
+    supporting_evidence: list[EvidenceItem] = Field(
+        default_factory=list
+    )
+
+
+# --------------------------------------------------
+# 5. ELIGIBILITY ASSESSMENT
+# --------------------------------------------------
+
+class EligibilityAssessment(BaseModel):
+
+    status: str = Field(
+        description="eligible, not_eligible, or needs_review"
+    )
+
+    summary: str
+
+    mandatory_requirements: list[RequirementStatus] = Field(
+        default_factory=list
+    )
+
+    unmet_requirements: list[str] = Field(
+        default_factory=list
+    )
+
+    unclear_requirements: list[str] = Field(
+        default_factory=list
+    )
+
+
+# --------------------------------------------------
+# 6. COMPLETE AI MATCHING RESPONSE
 # --------------------------------------------------
 
 class ResumeJobMatch(BaseModel):
+
     overall: OverallMatch
+
+    eligibility: EligibilityAssessment
 
     skills: CategoryScore
     experience: CategoryScore
@@ -95,12 +143,16 @@ class ResumeJobMatch(BaseModel):
     responsibilities: CategoryScore
 
     strengths: list[str] = Field(default_factory=list)
+
     skill_gaps: list[str] = Field(default_factory=list)
-    improvement_suggestions: list[str] = Field(default_factory=list)
+
+    improvement_suggestions: list[str] = Field(
+        default_factory=list
+    )
 
 
 # --------------------------------------------------
-# 5. MATCHING REQUEST
+# 7. MATCHING REQUEST
 # --------------------------------------------------
 
 class MatchingRequest(BaseModel):
