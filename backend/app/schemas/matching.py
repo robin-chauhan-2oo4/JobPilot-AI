@@ -1,31 +1,108 @@
 
+# from pydantic import BaseModel, Field
+
+# from app.schemas.resume import ResumeProfile
+# from app.schemas.job import JobDescription
+
+
+# class SkillMatchResult(BaseModel):
+#     matched_skills: list[str] = Field(default_factory=list)
+#     missing_skills: list[str] = Field(default_factory=list)
+#     total_skills: int = 0
+#     match_percentage: float = 0.0
+
+
+# class ResumeJobMatch(BaseModel):
+#     required_skills: SkillMatchResult
+#     preferred_skills: SkillMatchResult
+#     experience: ExperienceMatchResult
+#     education: EducationMatchResult
+
+
+# class MatchingRequest(BaseModel):
+#     resume: ResumeProfile
+#     job: JobDescription
+
+
+# class ExperienceMatchResult(BaseModel):
+#     candidate_experience_months: int
+#     required_minimum_months: float | None = None
+#     required_maximum_months: float | None = None
+#     match_percentage: float | None = None
+#     status: str
+
+
+# class EducationMatchResult(BaseModel):
+#     candidate_degree: str | None = None
+#     qualification_status: str | None = None
+#     field_status: str | None = None
+#     match_percentage: float | None = None
+#     status: str
+#     message: str | None = None
+
+
 from pydantic import BaseModel, Field
 
-from app.schemas.resume import ResumeProfile
-from app.schemas.job import JobDescription
+
+# --------------------------------------------------
+# 1. EVIDENCE MODEL
+# --------------------------------------------------
+
+class EvidenceItem(BaseModel):
+    item: str
+    source: str
+    section: str
+    quote: str
 
 
-class SkillMatchResult(BaseModel):
-    matched_skills: list[str] = Field(default_factory=list)
-    missing_skills: list[str] = Field(default_factory=list)
-    total_skills: int = 0
-    match_percentage: float = 0.0
+# --------------------------------------------------
+# 2. CATEGORY SCORE
+# --------------------------------------------------
 
+class CategoryScore(BaseModel):
+    score: float | None = Field(default=None, ge=0, le=100)
+    assessment: str
+
+    matched_items: list[str] = Field(default_factory=list)
+    missing_items: list[str] = Field(default_factory=list)
+
+    supporting_evidence: list[EvidenceItem] = Field(
+        default_factory=list
+    )
+
+
+# --------------------------------------------------
+# 3. OVERALL MATCH RESULT
+# --------------------------------------------------
+
+class OverallMatch(BaseModel):
+    score: float = Field(ge=0, le=100)
+    recommendation: str
+    summary: str
+
+
+# --------------------------------------------------
+# 4. COMPLETE AI MATCHING RESPONSE
+# --------------------------------------------------
 
 class ResumeJobMatch(BaseModel):
-    required_skills: SkillMatchResult
-    preferred_skills: SkillMatchResult
-    experience: ExperienceMatchResult
+    overall: OverallMatch
 
+    skills: CategoryScore
+    experience: CategoryScore
+    education: CategoryScore
+    projects: CategoryScore
+    responsibilities: CategoryScore
+
+    strengths: list[str] = Field(default_factory=list)
+    skill_gaps: list[str] = Field(default_factory=list)
+    improvement_suggestions: list[str] = Field(default_factory=list)
+
+
+# --------------------------------------------------
+# 5. MATCHING REQUEST
+# --------------------------------------------------
 
 class MatchingRequest(BaseModel):
-    resume: ResumeProfile
-    job: JobDescription
-
-
-class ExperienceMatchResult(BaseModel):
-    candidate_experience_months: int
-    required_minimum_months: float | None = None
-    required_maximum_months: float | None = None
-    match_percentage: float | None = None
-    status: str
+    resume: dict
+    job: dict
