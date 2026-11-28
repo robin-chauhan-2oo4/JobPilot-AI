@@ -15,8 +15,17 @@ class SkillMatchResult(BaseModel):
 class ResumeJobMatch(BaseModel):
     required_skills: SkillMatchResult
     preferred_skills: SkillMatchResult
+    experience: ExperienceMatchResult
 
 
 class MatchingRequest(BaseModel):
     resume: ResumeProfile
     job: JobDescription
+
+
+class ExperienceMatchResult(BaseModel):
+    candidate_experience_months: int
+    required_minimum_months: float | None = None
+    required_maximum_months: float | None = None
+    match_percentage: float | None = None
+    status: str
