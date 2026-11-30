@@ -87,3 +87,29 @@ def get_saved_jobs():
 
     finally:
         connection.close()
+
+
+def get_job_by_id(job_id: int):
+    connection = sqlite3.connect(DB_PATH)
+    connection.row_factory = sqlite3.Row
+
+    try:
+        cursor = connection.cursor()
+
+        cursor.execute(
+            "SELECT * FROM jobs WHERE id = ?",
+            (job_id,)
+        )
+
+        row = cursor.fetchone()
+
+        if row is None:
+            return None
+
+        job = dict(row)
+        job["extracted_data"] = json.loads(job["extracted_data"])
+
+        return job
+
+    finally:
+        connection.close()
