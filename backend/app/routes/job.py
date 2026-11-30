@@ -8,6 +8,12 @@ from starlette.concurrency import run_in_threadpool
 from app.services.job_analyzer import analyze_job_description
 from app.database import save_job, get_saved_jobs
 
+from app.schemas.job_search import RoleSuggestionRequest
+from app.services.role_suggester import suggest_job_roles
+
+from app.schemas.job_search import JobSearchRequest
+from app.services.job_discovery import build_job_search_links
+
 router = APIRouter(prefix="/api/job", tags=["Job"])
 
 
@@ -66,4 +72,61 @@ async def get_all_saved_jobs():
         raise HTTPException(
             status_code=500,
             detail="Could not retrieve saved jobs."
+        ) from error
+
+
+@router.post("/suggest-roles")
+async def suggest_roles(request: RoleSuggestionRequest):
+
+    try:
+        result = await run_in_threadpool(
+            suggest_job_roles,
+            request.resume
+        )
+
+        return {
+            "message": "Job roles suggested successfully",
+            "total_roles": len(result.suggested_roles),
+            "suggested_roles": [
+                role.model_dump()
+                for role in result.suggested_roles
+            ]
+        }
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        )
+
+    except Exception as error:
+        logging.exception("Job role suggestion failed")
+
+        raise HTTPException(
+            status_code=502,
+            detail="Could not generate job role suggestions."
+        ) from error
+
+
+@router.post("/search-links")
+async def generate_job_search_links(request: JobSearchRequest):
+
+    try:
+        links = build_job_search_links(
+            request.roles,
+            request.locations
+        )
+
+        return {
+            "message": "Job search links generated successfully",
+            "total_searches": len(links),
+            "searches": links
+        }
+
+    except Exception as error:
+        logging.exception("Job search link generation failed")
+
+        raise HTTPException(
+            status_code=500,
+            detail="Could not generate job search links."
         ) from error
