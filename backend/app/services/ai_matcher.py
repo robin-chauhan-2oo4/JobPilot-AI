@@ -20,12 +20,54 @@ from app.schemas.matching import (
     ResumeJobMatch,
 )
 
+from app.services.experience_matcher import (
+    calculate_total_experience_months,
+    calculate_experience_match,
+    parse_experience_requirement,
+)
+
+from app.schemas.resume import Experience
+
+
+SKILL_ALIASES = {
+    "python3": ["python"],
+    "postgres": ["postgresql"],
+    "postgresql": ["postgres"],
+    "restapi": ["restapis", "restfulapi", "restfulapis"],
+}
+
+
+def skill_matches(requirement: str, candidate_skill: str) -> bool:
+    requirement_key = normalize_text(requirement)
+    candidate_key = normalize_text(candidate_skill)
+
+    if requirement_key == candidate_key:
+        return True
+
+    aliases = SKILL_ALIASES.get(requirement_key, [])
+
+    return candidate_key in aliases
+
+
+def find_resume_skill(requirement: str, resume: dict) -> str | None:
+    """Return the exact skill text from the resume when it matches an alias."""
+    resume_skills = resume.get("skills", [])
+
+    if not isinstance(resume_skills, list):
+        return None
+
+    for skill in resume_skills:
+        if isinstance(skill, str) and skill_matches(requirement, skill):
+            return skill.strip()
+
+    return None
 
 # ==================================================
 # 1. LOAD ENVIRONMENT VARIABLES
 # ==================================================
 
-BASE_DIR = Path(__file__).resolve().parents[2]
+
+BASE_DIR = Path(__file__).resolve().parents[1]
 load_dotenv(BASE_DIR / ".env")
 
 GEMINI_MODEL = os.getenv("GEMINI_MODEL")
@@ -378,15 +420,11 @@ def evaluate_requirement(
     resume: dict,
     job_quote: str = ""
 ):
-    # Map singular requirement type to the actual AI category name.
-    category_name = (
-        "skills" if requirement_type == "skill"
-        else requirement_type
-    )
-
+    """Evaluate one mandatory job requirement against the resume."""
+    category_name = "skills" if requirement_type == "skill" else requirement_type
     category = getattr(analysis, category_name, None)
 
-    # SKILL REQUIREMENT
+    # SKILL REQUIREMENT: verify the actual resume before relying on AI labels.
     if requirement_type == "skill":
         if category is None:
             return (
@@ -395,26 +433,40 @@ def evaluate_requirement(
                 []
             )
 
-        matched = {
-            normalize_text(item)
-            for item in category.matched_items
-        }
-
-        missing = {
-            normalize_text(item)
-            for item in category.missing_items
-        }
-
-        target = normalize_text(requirement)
-
-        if target in matched:
+        actual_skill = find_resume_skill(requirement, resume)
+        if actual_skill:
             return (
                 "met",
-                "The resume contains evidence matching this skill.",
-                find_resume_evidence(category, requirement)
+                "An equivalent skill is explicitly listed in the resume.",
+                [
+                    EvidenceItem(
+                        item=requirement,
+                        source="resume",
+                        section="Skills",
+                        quote=actual_skill
+                    )
+                ]
             )
 
-        if target in missing:
+        matched_items = [
+            item for item in category.matched_items
+            if skill_matches(requirement, item)
+        ]
+        if matched_items:
+            evidence = []
+            for matched_item in matched_items:
+                evidence.extend(find_resume_evidence(category, matched_item))
+            if evidence:
+                return (
+                    "met",
+                    "The resume contains evidence matching this skill.",
+                    evidence
+                )
+
+        if any(
+            skill_matches(requirement, item)
+            for item in category.missing_items
+        ):
             return (
                 "not_met",
                 "This required skill was identified as missing.",
@@ -423,22 +475,29 @@ def evaluate_requirement(
 
         return (
             "unclear",
-            "The skill could not be clearly classified.",
+            "The skill could not be clearly classified from the resume.",
             []
         )
 
-    if category is None or category.score is None:
-        return (
-            "unclear",
-            "Insufficient information to verify this requirement.",
-            []
-        )
-
-    # EXPERIENCE REQUIREMENT
+    # EXPERIENCE DURATION is calculated independently of the AI relevance score.
     if requirement_type == "experience":
-        evidence = []
+        experiences = resume.get("experience", [])
+        if not isinstance(experiences, list):
+            experiences = []
 
-        # Evidence of what the employer requires.
+        validated_experiences = [
+            Experience.model_validate(item) if isinstance(item, dict) else item
+            for item in experiences
+        ]
+        candidate_months = calculate_total_experience_months(
+            validated_experiences
+        )
+        duration_result = calculate_experience_match(
+            candidate_months=candidate_months,
+            requirement=requirement
+        )
+
+        evidence = []
         if job_quote.strip():
             evidence.append(
                 EvidenceItem(
@@ -449,14 +508,9 @@ def evaluate_requirement(
                 )
             )
 
-        # Evidence of the candidate's actual experience.
-        experience_fields = collect_text_values(
-            resume.get("experience", [])
-        )
-
-        for quote in experience_fields:
+        # Use only actual experience fields as resume evidence.
+        for quote in collect_text_values(experiences):
             quote = quote.strip()
-
             if quote:
                 evidence.append(
                     EvidenceItem(
@@ -467,20 +521,46 @@ def evaluate_requirement(
                     )
                 )
 
-        if category.score >= 99.5:
+        status = duration_result["status"]
+        if status == "matched":
             return (
                 "met",
-                "The experience analysis indicates the requirement is met.",
+                f"Candidate has {candidate_months} months of professional experience, within the required range.",
                 evidence
             )
-
+        if status == "partial_match":
+            minimum = duration_result.get("required_minimum_months", 0)
+            return (
+                "not_met",
+                f"Candidate has {candidate_months} months of experience, below the required minimum of {minimum} months.",
+                evidence
+            )
+        if status == "above_range":
+            return (
+                "not_met",
+                "Candidate experience exceeds the specified experience range.",
+                evidence
+            )
+        if status == "not_required":
+            return (
+                "met",
+                "No mandatory professional experience is required.",
+                evidence
+            )
         return (
-            "not_met",
-            "The candidate does not fully meet the stated experience requirement.",
+            "unclear",
+            "Experience duration could not be verified.",
             evidence
         )
 
-    # EDUCATION REQUIREMENT
+    # Education and other categories still depend on the AI category analysis.
+    if category is None or category.score is None:
+        return (
+            "unclear",
+            "Insufficient information to verify this requirement.",
+            []
+        )
+
     if requirement_type == "education":
         if category.score >= 80:
             return (
@@ -488,30 +568,17 @@ def evaluate_requirement(
                 "The qualification requirement is sufficiently aligned.",
                 category.supporting_evidence
             )
-
         if category.score < 40:
             return (
                 "not_met",
                 "The qualification requirement is not met.",
                 category.supporting_evidence
             )
-
         return (
             "unclear",
             "The qualification is partially aligned and needs human review.",
             category.supporting_evidence
         )
-
-    # OTHER REQUIREMENTS
-    return (
-        "unclear",
-        "This requirement needs manual verification.",
-        []
-    )
-
-    # ----------------------------------------------
-    # OTHER REQUIREMENTS
-    # ----------------------------------------------
 
     return (
         "unclear",
@@ -592,6 +659,13 @@ def build_eligibility_assessment(
     # ADDITIONAL REQUIREMENTS FROM GEMINI
     # ----------------------------------------------
 
+    structured_experience = job.get("experience_required")
+    structured_duration = (
+        parse_experience_requirement(structured_experience)
+        if isinstance(structured_experience, str)
+        else None
+    )
+
     for candidate in analysis.requirements:
 
         quote = candidate.job_quote.strip()
@@ -601,14 +675,55 @@ def build_eligibility_assessment(
             for text in job_text
         )
 
-        if (
+        if not (
             candidate.mandatory
             and quote
             and quote_exists
         ):
+            continue
 
-            add_candidate(candidate)
+        # Skip duplicate duration requirements.
+        if (
+            candidate.requirement_type == "experience"
+            and structured_duration is not None
+        ):
+            candidate_duration = parse_experience_requirement(
+                candidate.requirement
+            )
 
+            same_duration = (
+                candidate_duration["minimum_months"]
+                == structured_duration["minimum_months"]
+                and candidate_duration["maximum_months"]
+                == structured_duration["maximum_months"]
+            )
+
+            if same_duration:
+                continue
+                # Skip combined skill requirements already evaluated individually.
+        if candidate.requirement_type == "other":
+            parts = re.split(
+                r"[/,&]| and ", candidate.requirement, flags=re.IGNORECASE)
+
+            required_skill_names = {
+                normalize_text(skill)
+                for skill in required_skills
+                if isinstance(skill, str)
+            }
+
+            normalized_parts = [
+                normalize_text(part)
+                for part in parts
+                if normalize_text(part)
+            ]
+
+            if (
+                normalized_parts
+                and all(part in required_skill_names for part in normalized_parts)
+            ):
+                continue
+
+        add_candidate(candidate)
     # ----------------------------------------------
     # EVALUATE EACH REQUIREMENT
     # ----------------------------------------------
@@ -740,6 +855,7 @@ Evaluate these five categories:
 - Do not mark a skill as matched merely because it appears in the job description.
 - Use exact skill spelling from the resume where possible.
 
+
 2. EXPERIENCE
 
 - Evaluate professional experience duration.
@@ -748,6 +864,21 @@ Evaluate these five categories:
 - Distinguish professional experience from project experience.
 - A skill in the skills list cannot prove professional experience.
 - Do not count academic projects as professional employment.
+
+STRICT EXPERIENCE EVIDENCE RULES:
+
+- Every matched experience item MUST have evidence from the
+  resume's "experience" section.
+- Never use the resume summary as evidence for matched experience.
+- Never use the skills section as evidence for professional experience.
+- The evidence section must be exactly "experience".
+- Use the actual company, position, duration or description
+  from the professional experience section.
+- If professional experience cannot be verified, do not mark
+  the requirement as matched.
+- Do not confuse the employer's required experience with
+  the candidate's actual experience.
+
 
 3. EDUCATION
 
@@ -798,17 +929,23 @@ SOURCE RULES:
 - Matched projects must use resume evidence.
 - Matched responsibilities must use resume evidence.
 
+
 QUOTE RULES:
 
-- Copy quotes exactly from the supplied source.
-- Each quote should come from ONE individual resume or job field.
-- Do not combine a project name with its description in one quote.
-- For projects, quote the description or technologies field separately.
-- Never invent, paraphrase or reconstruct a quote.
-- Do not use a job-description quote to prove candidate ability.
-- Every matched item must have at least one supporting evidence item.
-- The evidence item's item field must match its matched_items entry.
-- If evidence does not exist, do not claim a match.
+- Every evidence quote must be copied verbatim from one
+  individual field in the supplied resume or job description.
+- Never paraphrase, summarize, shorten or rewrite a quote.
+- Never use ellipses (...) or placeholders to shorten a quote.
+- Copy the complete original sentence when using a resume
+  experience or project description.
+- Do not combine multiple fields into one quote.
+- Preserve the original wording and punctuation.
+- The item must correspond to the matched_items entry.
+- Every matched item must have at least one supporting
+  evidence item.
+- If an exact quote cannot be provided, do not claim a match.
+- Never use a job-description quote to prove candidate ability.
+
 
 SCORING RULES:
 

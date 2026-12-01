@@ -1,0 +1,335 @@
+{
+  "overall": {
+    "score": 51.5,
+    "recommendation": "Partial match",
+    "summary": "Candidate compatibility score is 51.5%. Recommendation: Partial match."
+  },
+  "eligibility": {
+    "status": "not_eligible",
+    "summary": "At least one mandatory requirement is not met. The compatibility score does not confirm eligibility.",
+    "mandatory_requirements": [
+      {
+        "requirement": "Python3",
+        "status": "met",
+        "mandatory": true,
+        "assessment": "An equivalent skill is explicitly listed in the resume.",
+        "supporting_evidence": [
+          {
+            "item": "Python3",
+            "source": "resume",
+            "section": "Skills",
+            "quote": "Python"
+          }
+        ]
+      },
+      {
+        "requirement": "REST APIs",
+        "status": "met",
+        "mandatory": true,
+        "assessment": "An equivalent skill is explicitly listed in the resume.",
+        "supporting_evidence": [
+          {
+            "item": "REST APIs",
+            "source": "resume",
+            "section": "Skills",
+            "quote": "REST APIs"
+          }
+        ]
+      },
+      {
+        "requirement": "Flask",
+        "status": "not_met",
+        "mandatory": true,
+        "assessment": "This required skill was identified as missing.",
+        "supporting_evidence": []
+      },
+      {
+        "requirement": "Django",
+        "status": "not_met",
+        "mandatory": true,
+        "assessment": "This required skill was identified as missing.",
+        "supporting_evidence": []
+      },
+      {
+        "requirement": "FastAPI",
+        "status": "not_met",
+        "mandatory": true,
+        "assessment": "This required skill was identified as missing.",
+        "supporting_evidence": []
+      },
+      {
+        "requirement": "RDBMS",
+        "status": "not_met",
+        "mandatory": true,
+        "assessment": "This required skill was identified as missing.",
+        "supporting_evidence": []
+      },
+      {
+        "requirement": "SQL",
+        "status": "met",
+        "mandatory": true,
+        "assessment": "An equivalent skill is explicitly listed in the resume.",
+        "supporting_evidence": [
+          {
+            "item": "SQL",
+            "source": "resume",
+            "section": "Skills",
+            "quote": "SQL"
+          }
+        ]
+      },
+      {
+        "requirement": "Postgres",
+        "status": "not_met",
+        "mandatory": true,
+        "assessment": "This required skill was identified as missing.",
+        "supporting_evidence": []
+      },
+      {
+        "requirement": "SQLAlchemy",
+        "status": "not_met",
+        "mandatory": true,
+        "assessment": "This required skill was identified as missing.",
+        "supporting_evidence": []
+      },
+      {
+        "requirement": "Debugging",
+        "status": "not_met",
+        "mandatory": true,
+        "assessment": "This required skill was identified as missing.",
+        "supporting_evidence": []
+      },
+      {
+        "requirement": "Troubleshooting",
+        "status": "not_met",
+        "mandatory": true,
+        "assessment": "This required skill was identified as missing.",
+        "supporting_evidence": []
+      },
+      {
+        "requirement": "Code reviews",
+        "status": "not_met",
+        "mandatory": true,
+        "assessment": "This required skill was identified as missing.",
+        "supporting_evidence": []
+      },
+      {
+        "requirement": "Design reviews",
+        "status": "not_met",
+        "mandatory": true,
+        "assessment": "This required skill was identified as missing.",
+        "supporting_evidence": []
+      },
+      {
+        "requirement": "0 to 2 years",
+        "status": "met",
+        "mandatory": true,
+        "assessment": "Candidate has 6 months of professional experience, within the required range.",
+        "supporting_evidence": [
+          {
+            "item": "0 to 2 years",
+            "source": "job_description",
+            "section": "experience_required",
+            "quote": "0 to 2 years"
+          },
+          {
+            "item": "0 to 2 years",
+            "source": "resume",
+            "section": "experience",
+            "quote": "AventIQ, Delhi"
+          },
+          {
+            "item": "0 to 2 years",
+            "source": "resume",
+            "section": "experience",
+            "quote": "MERN Stack Developer Intern"
+          },
+          {
+            "item": "0 to 2 years",
+            "source": "resume",
+            "section": "experience",
+            "quote": "Jan 2026 – Jul 2026"
+          },
+          {
+            "item": "0 to 2 years",
+            "source": "resume",
+            "section": "experience",
+            "quote": "Built an Access Management System with React.js, Node.js, Express.js, REST APIs and MongoDB that lets 50+ staff request GitHub, GitLab and AWS access directly through the company's Employee Management System (EMS), reducing manual provisioning effort."
+          },
+          {
+            "item": "0 to 2 years",
+            "source": "resume",
+            "section": "experience",
+            "quote": "Developed a Shift Management System tracking rosters for 50+ employees across 3 teams, with automated email alerts on roster updates to reduce missed shifts."
+          },
+          {
+            "item": "0 to 2 years",
+            "source": "resume",
+            "section": "experience",
+            "quote": "Automated a Leave Management System (request, approval, tracking) for 100+ staff using Node.js cron jobs, removing manual balance updates and reminders."
+          },
+          {
+            "item": "0 to 2 years",
+            "source": "resume",
+            "section": "experience",
+            "quote": "Led development of TallyBridge, a React.js and Node.js app that simplifies Tally for finance teams, delivering financial reporting, account book and masters modules plus GSTIN-based auto-fetch and e-invoice generation."
+          }
+        ]
+      },
+      {
+        "requirement": "Bachelor's degree in computer science or related field",
+        "status": "met",
+        "mandatory": true,
+        "assessment": "The qualification requirement is sufficiently aligned.",
+        "supporting_evidence": [
+          {
+            "item": "Bachelor's degree in computer science or related field",
+            "source": "resume",
+            "section": "education",
+            "quote": "B.Tech, Computer Science (AI & ML)"
+          }
+        ]
+      }
+    ],
+    "unmet_requirements": [
+      "Flask",
+      "Django",
+      "FastAPI",
+      "RDBMS",
+      "Postgres",
+      "SQLAlchemy",
+      "Debugging",
+      "Troubleshooting",
+      "Code reviews",
+      "Design reviews"
+    ],
+    "unclear_requirements": []
+  },
+  "skills": {
+    "score": 40.0,
+    "assessment": "The candidate has strong MERN stack skills but lacks professional experience with the specific Python-based backend ecosystem (Flask, Django, FastAPI) and RDBMS tools (Postgres, SQLAlchemy) required by the job.",
+    "matched_items": [
+      "REST APIs",
+      "SQL"
+    ],
+    "missing_items": [
+      "Python3",
+      "Flask",
+      "Django",
+      "FastAPI",
+      "RDBMS",
+      "Postgres",
+      "SQLAlchemy",
+      "Debugging",
+      "Troubleshooting",
+      "Code reviews",
+      "Design reviews"
+    ],
+    "supporting_evidence": [
+      {
+        "item": "REST APIs",
+        "source": "resume",
+        "section": "skills",
+        "quote": "REST APIs"
+      },
+      {
+        "item": "SQL",
+        "source": "resume",
+        "section": "skills",
+        "quote": "SQL"
+      }
+    ]
+  },
+  "experience": {
+    "score": 50.0,
+    "assessment": "The candidate meets the 0-2 years experience requirement through a 6-month internship. However, the professional experience is focused on the MERN stack rather than the Python/RDBMS stack required for the role.",
+    "matched_items": [
+      "0 to 2 years of relevant experience"
+    ],
+    "missing_items": [
+      "Hands-on experience with Python3 and modern web development frameworks",
+      "Working experience with RDBMS like SQL, Postgres and ORMS like SQLAlchemy"
+    ],
+    "supporting_evidence": [
+      {
+        "item": "0 to 2 years of relevant experience",
+        "source": "resume",
+        "section": "experience",
+        "quote": "Jan 2026 – Jul 2026"
+      }
+    ]
+  },
+  "education": {
+    "score": 100.0,
+    "assessment": "The candidate possesses a B.Tech in Computer Science, which directly satisfies the educational requirement.",
+    "matched_items": [
+      "Bachelor's degree in computer science or related field"
+    ],
+    "missing_items": [],
+    "supporting_evidence": [
+      {
+        "item": "Bachelor's degree in computer science or related field",
+        "source": "resume",
+        "section": "education",
+        "quote": "B.Tech, Computer Science (AI & ML)"
+      }
+    ]
+  },
+  "projects": {
+    "score": 60.0,
+    "assessment": "The candidate has built relevant full-stack projects, but they are primarily MERN-based and do not demonstrate the specific Python/RDBMS stack requested in the job description.",
+    "matched_items": [
+      "Full-stack development"
+    ],
+    "missing_items": [
+      "Python-based web projects",
+      "Projects utilizing RDBMS/SQLAlchemy"
+    ],
+    "supporting_evidence": [
+      {
+        "item": "Full-stack development",
+        "source": "resume",
+        "section": "projects",
+        "quote": "Built a full-stack hotel booking platform as sole developer, with JWT-based authentication supporting booking flows across 20+ property listings."
+      }
+    ]
+  },
+  "responsibilities": {
+    "score": 30.0,
+    "assessment": "The candidate has experience in software development and team collaboration during their internship, but lacks evidence of performing specific tasks like design reviews or proposing open-source integrations.",
+    "matched_items": [
+      "Providing technical expertise, solving problems and supporting your team"
+    ],
+    "missing_items": [
+      "Researching, proposing, and integrating relevant open-source projects",
+      "Improving internal processes and systems",
+      "Code reviews",
+      "Design reviews"
+    ],
+    "supporting_evidence": [
+      {
+        "item": "Providing technical expertise, solving problems and supporting your team",
+        "source": "resume",
+        "section": "experience",
+        "quote": "Built an Access Management System with React.js, Node.js, Express.js, REST APIs and MongoDB that lets 50+ staff request GitHub, GitLab and AWS access directly through the company's Employee Management System (EMS), reducing manual provisioning effort."
+      }
+    ]
+  },
+  "strengths": [
+    "Strong MERN stack proficiency",
+    "Relevant internship experience",
+    "Solid academic background in CS/AI/ML",
+    "Experience with cloud services (AWS)"
+  ],
+  "skill_gaps": [
+    "Python3",
+    "Flask/Django/FastAPI",
+    "Postgres/SQLAlchemy",
+    "Professional experience with RDBMS"
+  ],
+  "improvement_suggestions": [
+    "Build a project using Python and a framework like FastAPI or Django to demonstrate backend versatility.",
+    "Gain experience with RDBMS (Postgres) and ORMs (SQLAlchemy) to align with the job's technical stack.",
+    "Highlight any experience with code reviews or design documentation in future roles."
+  ]
+}

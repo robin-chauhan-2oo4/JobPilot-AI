@@ -1,0 +1,105 @@
+ {
+    "name": "ROBIN CHAUHAN",
+    "email": "robinchauhan15626@gmail.com",
+    "phone": "+91-7827537070",
+    "location": "Faridabad, Haryana, India",
+    "linkedin": "https://www.linkedin.com/in/robin-chauhan-dev/",
+    "github": "https://github.com/robin-chauhan-2oo4",
+    "summary": "MERN Stack Developer (Full Stack Development) with a 6-month internship at AventIQ, building access-management, shift-management, leave-management and Tally-integration modules using React.js, Node.js, Express.js, MongoDB, JavaScript and REST APIs. Hands-on with JWT authentication, Redux, Redis caching, Git/GitHub and AWS (Lambda, CloudWatch, EventBridge); working knowledge of SQL, HTML5 and CSS3. Built two full-stack projects: Exam-Buddy (Google Gemini API) and Wonder Lust (Stripe, Mapbox). B.Tech CSE (AI & ML), 2026 graduate. Available immediately in Delhi NCR.",
+    "skills": [
+      "MERN Stack",
+      "Full Stack Development",
+      "JavaScript",
+      "Python",
+      "HTML5",
+      "CSS3",
+      "SQL",
+      "React.js",
+      "Redux",
+      "React Query",
+      "Bootstrap",
+      "Tailwind CSS",
+      "Node.js",
+      "Express.js",
+      "REST APIs",
+      "JWT Authentication",
+      "MongoDB",
+      "Redis",
+      "AWS (Lambda, CloudWatch, EventBridge)",
+      "Git",
+      "GitHub",
+      "Postman",
+      "VS Code"
+    ],
+    "experience": [
+      {
+        "company": "AventIQ, Delhi",
+        "position": "MERN Stack Developer Intern",
+        "duration": "Jan 2026 – Jul 2026",
+        "description": [
+          "Built an Access Management System with React.js, Node.js, Express.js, REST APIs and MongoDB that lets 50+ staff request GitHub, GitLab and AWS access directly through the company's Employee Management System (EMS), reducing manual provisioning effort.",
+          "Developed a Shift Management System tracking rosters for 50+ employees across 3 teams, with automated email alerts on roster updates to reduce missed shifts.",
+          "Automated a Leave Management System (request, approval, tracking) for 100+ staff using Node.js cron jobs, removing manual balance updates and reminders.",
+          "Led development of TallyBridge, a React.js and Node.js app that simplifies Tally for finance teams, delivering financial reporting, account book and masters modules plus GSTIN-based auto-fetch and e-invoice generation."
+        ]
+      }
+    ],
+    "education": [
+      {
+        "institution": "Aravali College of Engineering and Management, Faridabad",
+        "degree": "B.Tech, Computer Science (AI & ML)",
+        "year": "Aug 2022 – Jul 2026",
+        "cgpa": "8.0/10"
+      }
+    ],
+    "projects": [
+      {
+        "name": "Exam-Buddy: AI-Powered Study Platform",
+        "description": [
+          "Built an AI study companion using the Google Gemini API that generates summaries, flashcards, quizzes and probable exam questions from 50+ uploaded PDFs and YouTube transcripts.",
+          "Processed uploaded PDFs with Multer and pdfjs-dist, and added an \"Ask Me Anything\" AI chat that answers questions over the content of the uploaded document.",
+          "Designed a spaced-repetition flashcard review system supporting 200+ flashcards per user.",
+          "Added AI-generated study plans with task tracking, and an XP and level gamification system across 5+ progression tiers to keep users engaged.",
+          "Implemented JWT-based authentication, a quiz history and review system, and a dashboard aggregating 5+ progress and activity metrics across sessions for each user.",
+          "Added export of AI-generated notes to PDF and Word so students can share and reuse study material."
+        ],
+        "technologies": [
+          "React",
+          "Vite",
+          "Tailwind CSS",
+          "Node.js",
+          "Express.js",
+          "MongoDB",
+          "JWT",
+          "Google Gemini API",
+          "Multer",
+          "pdfjs-dist"
+        ]
+      },
+      {
+        "name": "Wonder Lust: Hotel Booking Platform",
+        "description": [
+          "Built a full-stack hotel booking platform as sole developer, with JWT-based authentication supporting booking flows across 20+ property listings.",
+          "Implemented smart filtering and interactive Mapbox map views, enabling location-based search across 50+ mock hotel listings.",
+          "Integrated Stripe for payment processing and verified the payment flow with test transactions.",
+          "Managed hotel and room data for 20+ listings in MongoDB Atlas."
+        ],
+        "technologies": [
+          "HTML",
+          "CSS",
+          "JavaScript",
+          "Node.js",
+          "Express.js",
+          "MongoDB Atlas",
+          "Mapbox",
+          "Stripe"
+        ]
+      }
+    ],
+    "certifications": [
+      "Full Stack Web Development, Apna College (Delta Batch)"
+    ],
+    "awards": [
+      "Recipient of \"Rising Star\" award and certification for outstanding performance at AventIQ"
+    ]
+  }
