@@ -1,6 +1,4 @@
-import { checkBackendHealth } from "./services/testApi";
-
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   LayoutDashboard,
   FileUser,
@@ -9,23 +7,26 @@ import {
   Bookmark,
   WandSparkles,
   Settings,
-  Bell,
   ChevronDown,
   ArrowUpRight,
-  BriefcaseBusiness,
-  Send,
   Sparkles,
-  TrendingUp,
-  Clock3,
-  Plus,
   Menu,
   X,
   Zap,
   CircleHelp,
+  RefreshCw,
 } from "lucide-react";
 import "./App.css";
+import { WorkspaceProvider } from "./context/WorkspaceContext";
+import { useWorkspace } from "./hooks/useWorkspace";
+import { formatDisplayName, getInitials } from "./utils/resumeMetrics";
+import { WorkspaceModal } from "./components/WorkspaceModals";
+import Dashboard from "./pages/Dashboard";
 import Resume from "./pages/Resume";
 import DiscoverJobs from "./pages/DiscoverJobs";
+import SavedJobs from "./pages/SavedJobs";
+import JobMatch from "./pages/JobMatch";
+import ResumeTailoring from "./pages/ResumeTailoring";
 
 const navigation = [
   { label: "Overview", icon: LayoutDashboard },
@@ -36,61 +37,15 @@ const navigation = [
   { label: "Resume Tailoring", icon: WandSparkles },
 ];
 
-const stats = [
-  {
-    label: "Jobs discovered",
-    value: "128",
-    change: "+12 this week",
-    icon: BriefcaseBusiness,
-  },
-  {
-    label: "Strong matches",
-    value: "24",
-    change: "Based on your resume",
-    icon: Target,
-  },
-  {
-    label: "Applications sent",
-    value: "08",
-    change: "Keep the momentum",
-    icon: Send,
-  },
-  {
-    label: "Profile strength",
-    value: "86%",
-    change: "Looking good",
-    icon: TrendingUp,
-  },
-];
+function Sidebar({ open, setOpen, onOpenModal }) {
+  const { activePage, setActivePage, savedJobs, resumeProfile } =
+    useWorkspace();
 
-const recommendedJobs = [
-  {
-    role: "Frontend Developer",
-    company: "TechNova Solutions",
-    location: "Gurugram · Hybrid",
-    match: 94,
-    type: "Full-time",
-    initials: "TN",
-  },
-  {
-    role: "MERN Stack Developer",
-    company: "PixelCraft Technologies",
-    location: "Noida · On-site",
-    match: 89,
-    type: "Full-time",
-    initials: "PC",
-  },
-  {
-    role: "Junior React Developer",
-    company: "CloudBridge",
-    location: "Remote · India",
-    match: 85,
-    type: "Full-time",
-    initials: "CB",
-  },
-];
+  const displayName = resumeProfile?.name
+    ? formatDisplayName(resumeProfile.name)
+    : "JobPilot User";
+  const initials = getInitials(resumeProfile?.name);
 
-function Sidebar({ activePage, setActivePage, open, setOpen }) {
   return (
     <>
       {open && (
@@ -133,7 +88,9 @@ function Sidebar({ activePage, setActivePage, open, setOpen }) {
               }}>
               <Icon size={19} strokeWidth={1.8} />
               <span>{label}</span>
-              {label === "Saved Jobs" && <span className="nav-count">8</span>}
+              {label === "Saved Jobs" && (
+                <span className="nav-count">{savedJobs.length}</span>
+              )}
             </button>
           ))}
         </nav>
@@ -145,25 +102,54 @@ function Sidebar({ activePage, setActivePage, open, setOpen }) {
             </div>
             <div className="upgrade-title">Your next move starts here.</div>
             <p>Let AI help you find opportunities that fit your potential.</p>
-            <button onClick={() => setActivePage("Discover Jobs")}>
+            <button
+              onClick={() => {
+                setActivePage("Discover Jobs");
+                setOpen(false);
+              }}>
               Explore jobs <ArrowUpRight size={15} />
             </button>
           </div>
 
-          <button className="nav-item">
+          <button
+            className="nav-item"
+            onClick={() => {
+              onOpenModal("help");
+              setOpen(false);
+            }}>
             <CircleHelp size={19} />
             <span>Help & Support</span>
           </button>
-          <button className="nav-item">
+          <button
+            className="nav-item"
+            onClick={() => {
+              onOpenModal("settings");
+              setOpen(false);
+            }}>
             <Settings size={19} />
             <span>Settings</span>
           </button>
 
-          <div className="sidebar-profile">
-            <div className="avatar">RC</div>
+          <div
+            className="sidebar-profile"
+            role="button"
+            tabIndex={0}
+            onClick={() => {
+              setActivePage("My Resume");
+              setOpen(false);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                setActivePage("My Resume");
+                setOpen(false);
+              }
+            }}>
+            <div className="avatar">{initials}</div>
             <div className="profile-details">
-              <strong>Robin Chauhan</strong>
-              <span>Free workspace</span>
+              <strong>{displayName}</strong>
+              <span>
+                {resumeProfile ? "Resume loaded" : "No resume loaded"}
+              </span>
             </div>
             <ChevronDown size={16} className="muted-icon" />
           </div>
@@ -173,7 +159,12 @@ function Sidebar({ activePage, setActivePage, open, setOpen }) {
   );
 }
 
-function Header({ activePage, setOpen }) {
+function Header({ setOpen, onOpenModal }) {
+  const { activePage, backendHealth, recheckBackendHealth, resumeProfile, navigateTo } =
+    useWorkspace();
+
+  const initials = getInitials(resumeProfile?.name);
+
   return (
     <header className="topbar">
       <div className="topbar-left">
@@ -191,333 +182,87 @@ function Header({ activePage, setOpen }) {
       </div>
 
       <div className="topbar-actions">
-        <div className="status-pill">
-          <span className="status-dot" />
-          AI assistant ready
-        </div>
         <button
-          className="icon-button notification-button"
-          aria-label="Notifications">
-          <Bell size={19} />
-          <span className="notification-dot" />
+          type="button"
+          className={`status-pill status-pill-${backendHealth}`}
+          onClick={recheckBackendHealth}
+          title="Click to re-check backend connection">
+          <span className="status-dot" />
+          {backendHealth === "connected"
+            ? "AI assistant ready"
+            : backendHealth === "offline"
+              ? "Backend offline"
+              : "Connecting..."}
+          {backendHealth === "offline" && <RefreshCw size={11} />}
         </button>
-        <div className="topbar-avatar">RC</div>
+
+        <button
+          className="icon-button"
+          onClick={() => onOpenModal("help")}
+          aria-label="Workflow guide"
+          title="Workflow guide">
+          <CircleHelp size={19} />
+        </button>
+
+        <button
+          type="button"
+          className="topbar-avatar"
+          onClick={() => navigateTo("My Resume")}
+          title="Go to My Resume">
+          {initials}
+        </button>
       </div>
     </header>
   );
 }
 
-function Dashboard() {
-  return (
-    <>
-      <section className="welcome-section">
-        <div>
-          <div className="eyebrow">
-            <span className="eyebrow-line" />
-            YOUR CAREER, IN MOTION
-          </div>
-          <h1>
-            Good morning, Robin <span className="wave">✳</span>
-          </h1>
-          <p className="welcome-subtitle">
-            Your next opportunity could be closer than you think. Let's make it
-            happen.
-          </p>
-        </div>
+function AppShell() {
+  const { activePage } = useWorkspace();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [modalMode, setModalMode] = useState(null);
 
-        <button className="primary-button">
-          <Sparkles size={17} />
-          Find my next role
-          <ArrowUpRight size={16} />
-        </button>
-      </section>
-
-      <section className="stats-grid">
-        {stats.map(({ label, value, change, icon: Icon }) => (
-          <article className="stat-card" key={label}>
-            <div className="stat-top">
-              <span>{label}</span>
-              <div className="stat-icon">
-                <Icon size={18} />
-              </div>
-            </div>
-            <div className="stat-value">{value}</div>
-            <div className="stat-change">{change}</div>
-          </article>
-        ))}
-      </section>
-
-      <section className="content-grid">
-        <div className="main-column">
-          <article className="section-card resume-card">
-            <div className="section-heading">
-              <div>
-                <div className="eyebrow">YOUR PROFILE</div>
-                <h2>Resume health</h2>
-              </div>
-              <button className="text-button">
-                View resume <ArrowUpRight size={15} />
-              </button>
-            </div>
-
-            <div className="resume-content">
-              <div className="score-ring">
-                <div className="score-ring-inner">
-                  <strong>86</strong>
-                  <span>/ 100</span>
-                </div>
-              </div>
-              <div className="resume-info">
-                <div className="resume-status">
-                  <span className="status-dot" />
-                  Strong foundation
-                </div>
-                <h3>Your profile is looking good.</h3>
-                <p>
-                  A few improvements could make your resume stand out to more
-                  recruiters.
-                </p>
-                <button className="secondary-button">
-                  Improve my resume <ArrowUpRight size={15} />
-                </button>
-              </div>
-            </div>
-
-            <div className="progress-list">
-              <div className="progress-row">
-                <span>Skills & keywords</span>
-                <div className="progress-track">
-                  <span style={{ width: "92%" }} />
-                </div>
-                <strong>92%</strong>
-              </div>
-              <div className="progress-row">
-                <span>Experience</span>
-                <div className="progress-track">
-                  <span style={{ width: "84%" }} />
-                </div>
-                <strong>84%</strong>
-              </div>
-              <div className="progress-row">
-                <span>Projects</span>
-                <div className="progress-track">
-                  <span style={{ width: "78%" }} />
-                </div>
-                <strong>78%</strong>
-              </div>
-            </div>
-          </article>
-
-          <article className="section-card jobs-card">
-            <div className="section-heading">
-              <div>
-                <div className="eyebrow">CURATED FOR YOU</div>
-                <h2>Recommended opportunities</h2>
-              </div>
-              <button className="text-button">
-                View all <ArrowUpRight size={15} />
-              </button>
-            </div>
-
-            <div className="jobs-list">
-              {recommendedJobs.map((job) => (
-                <div className="job-row" key={job.company}>
-                  <div className="company-logo">{job.initials}</div>
-                  <div className="job-details">
-                    <h3>{job.role}</h3>
-                    <p>{job.company}</p>
-                    <span className="job-location">{job.location}</span>
-                  </div>
-                  <div className="job-match">
-                    <strong>{job.match}%</strong>
-                    <span>match</span>
-                  </div>
-                  <button
-                    className="icon-button job-open"
-                    aria-label={`View ${job.role}`}>
-                    <ArrowUpRight size={18} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </article>
-        </div>
-
-        <div className="right-column">
-          <article className="ai-card">
-            <div className="ai-card-top">
-              <div className="ai-spark">
-                <Sparkles size={19} />
-              </div>
-              <span>JOBPILOT INTELLIGENCE</span>
-            </div>
-            <h2>Your career copilot is ready.</h2>
-            <p>
-              Get personalized job recommendations, understand your match score,
-              and tailor your resume with AI.
-            </p>
-            <button
-              onClick={() => window.dispatchEvent(new Event("open-ai-match"))}>
-              Explore AI tools <ArrowUpRight size={16} />
-            </button>
-            <div className="ai-decoration">✳</div>
-          </article>
-
-          <article className="section-card activity-card">
-            <div className="section-heading">
-              <div>
-                <div className="eyebrow">YOUR PROGRESS</div>
-                <h2>Recent activity</h2>
-              </div>
-              <Clock3 size={18} className="muted-icon" />
-            </div>
-            <div className="activity-list">
-              <div className="activity-item">
-                <div className="activity-icon cyan">
-                  <FileUser size={16} />
-                </div>
-                <div>
-                  <strong>Resume uploaded</strong>
-                  <span>Your profile is ready for analysis</span>
-                  <small>Recently</small>
-                </div>
-              </div>
-              <div className="activity-item">
-                <div className="activity-icon violet">
-                  <Target size={16} />
-                </div>
-                <div>
-                  <strong>Match analysis completed</strong>
-                  <span>Your skills have been evaluated</span>
-                  <small>Recently</small>
-                </div>
-              </div>
-              <div className="activity-item">
-                <div className="activity-icon blue">
-                  <Bookmark size={16} />
-                </div>
-                <div>
-                  <strong>Jobs saved</strong>
-                  <span>Your shortlist is taking shape</span>
-                  <small>Recently</small>
-                </div>
-              </div>
-            </div>
-          </article>
-
-          <article className="tip-card">
-            <div className="tip-icon">
-              <Zap size={17} />
-            </div>
-            <div>
-              <strong>Pro tip</strong>
-              <p>
-                Tailor your resume to each role. Relevant keywords can help
-                recruiters understand your experience.
-              </p>
-            </div>
-          </article>
-        </div>
-      </section>
-
-      <footer className="dashboard-footer">
-        <span>Made for your next big move.</span>
-        <span>
-          JOBPILOT AI <span className="footer-dot">✳</span>
-        </span>
-      </footer>
-    </>
-  );
-}
-
-function PlaceholderPage({ page }) {
-  const pageInfo = {
-    "My Resume": [
-      "Your resume, reimagined.",
-      "Upload and manage your professional profile.",
-    ],
-    "Discover Jobs": [
-      "Find work that fits your ambition.",
-      "Explore opportunities matched to your skills and goals.",
-    ],
-    "AI Job Match": [
-      "Know where you stand.",
-      "Understand your strengths and gaps against a job description.",
-    ],
-    "Saved Jobs": [
-      "Your shortlist, all in one place.",
-      "Keep track of the opportunities worth pursuing.",
-    ],
-    "Resume Tailoring": [
-      "Make every application count.",
-      "Adapt your resume to the role with AI assistance.",
-    ],
+  const renderPage = () => {
+    switch (activePage) {
+      case "Overview":
+        return <Dashboard />;
+      case "My Resume":
+        return <Resume />;
+      case "Discover Jobs":
+        return <DiscoverJobs />;
+      case "AI Job Match":
+        return <JobMatch />;
+      case "Saved Jobs":
+        return <SavedJobs />;
+      case "Resume Tailoring":
+        return <ResumeTailoring />;
+      default:
+        return <Dashboard />;
+    }
   };
 
-  const [title, subtitle] = pageInfo[page] || [
-    "Coming soon",
-    "Your workspace is ready.",
-  ];
-
   return (
-    <div className="placeholder-page">
-      <div className="placeholder-icon">
-        <Sparkles size={25} />
-      </div>
-      <div className="eyebrow">JOBPILOT AI WORKSPACE</div>
-      <h1>{title}</h1>
-      <p>{subtitle}</p>
-      <div className="placeholder-note">
-        <Zap size={16} /> We're building this experience next.
-      </div>
+    <div className="app-shell">
+      <Sidebar
+        open={sidebarOpen}
+        setOpen={setSidebarOpen}
+        onOpenModal={setModalMode}
+      />
+
+      <main className="main-area">
+        <Header setOpen={setSidebarOpen} onOpenModal={setModalMode} />
+        <div className="page-content">{renderPage()}</div>
+      </main>
+
+      <WorkspaceModal mode={modalMode} onClose={() => setModalMode(null)} />
     </div>
   );
 }
 
 function App() {
-  const [activePage, setActivePage] = useState("Overview");
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-
-  const navigateToMatch = () => setActivePage("AI Job Match");
-
-  useEffect(() => {
-    const handleAiMatch = () => setActivePage("AI Job Match");
-
-    window.addEventListener("open-ai-match", handleAiMatch);
-
-    return () => {
-      window.removeEventListener("open-ai-match", handleAiMatch);
-    };
-  }, []);
-
-  useEffect(() => {
-    checkBackendHealth()
-      .then((data) => console.log("Backend connected:", data))
-      .catch((error) => console.error("Backend connection failed:", error));
-  }, []);
-
   return (
-    <div className="app-shell">
-      <Sidebar
-        activePage={activePage}
-        setActivePage={setActivePage}
-        open={sidebarOpen}
-        setOpen={setSidebarOpen}
-      />
-
-      <main className="main-area">
-        <Header activePage={activePage} setOpen={setSidebarOpen} />
-        <div className="page-content">
-          {activePage === "Overview" ?
-            <Dashboard />
-          : activePage === "My Resume" ?
-            <Resume />
-          : activePage === "Discover Jobs" ?
-            <DiscoverJobs />
-          : <PlaceholderPage page={activePage} />}
-        </div>
-      </main>
-    </div>
+    <WorkspaceProvider>
+      <AppShell />
+    </WorkspaceProvider>
   );
 }
 
