@@ -1,12 +1,10 @@
+
 import os
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routes import resume
-from app.routes import job
-from app.routes import matching
-
+from app.routes import resume, job, matching
 
 app = FastAPI(
     title="JobPilot AI",
@@ -14,21 +12,24 @@ app = FastAPI(
     version="1.0.0"
 )
 
-
 # CORS Configuration
-frontend_url = os.getenv("FRONTEND_URL", "http://localhost:5173")
+frontend_url = os.getenv(
+    "FRONTEND_URL",
+    "https://jobpilot-ai-dusky-xi.vercel.app"
+)
 
+allowed_origins = [
+    frontend_url.rstrip("/"),
+    "http://localhost:5173",
+]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "https://jobpilot-ai-dusky-xi.vercel.app",
-    ],
+    allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
 
 # Register API routers
 app.include_router(resume.router)
