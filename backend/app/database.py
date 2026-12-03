@@ -1,32 +1,47 @@
 
-import sqlite3
-import json
-from pathlib import Path
+import os
+from dotenv import load_dotenv
 
-DB_PATH = Path(__file__).resolve().parents[1] / "jobpilot.db"
+load_dotenv()
+import psycopg
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 
 
-def save_job(job_description: str, job_data: dict, source_url: str = None):
+def get_connection():
+    database_url = os.getenv("DATABASE_URL")
 
-    connection = sqlite3.connect(DB_PATH)
+    if not database_url:
+        raise RuntimeError(
+            "DATABASE_URL environment variable is not configured")
 
-    try:
-        cursor = connection.cursor()
+    return psycopg.connect(
+        database_url,
+        row_factory=dict_row
+    )
 
-        cursor.execute("""
+
+def create_tables():
+    with get_connection() as connection:
+        connection.execute("""
             CREATE TABLE IF NOT EXISTS jobs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id SERIAL PRIMARY KEY,
                 job_title TEXT,
                 company TEXT,
                 location TEXT,
                 job_description TEXT NOT NULL,
-                extracted_data TEXT NOT NULL,
+                extracted_data JSONB NOT NULL,
                 source_url TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         """)
 
-        cursor.execute("""
+
+def save_job(job_description: str, job_data: dict, source_url: str = None):
+    create_tables()
+
+    with get_connection() as connection:
+        row = connection.execute("""
             INSERT INTO jobs (
                 job_title,
                 company,
@@ -35,32 +50,25 @@ def save_job(job_description: str, job_data: dict, source_url: str = None):
                 extracted_data,
                 source_url
             )
-            VALUES (?, ?, ?, ?, ?, ?)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            RETURNING id
         """, (
             job_data.get("job_title"),
             job_data.get("company"),
             job_data.get("location"),
             job_description,
-            json.dumps(job_data),
+            Jsonb(job_data),
             source_url
-        ))
+        )).fetchone()
 
-        connection.commit()
-
-        return cursor.lastrowid
-
-    finally:
-        connection.close()
+        return row["id"]
 
 
 def get_saved_jobs():
-    connection = sqlite3.connect(DB_PATH)
-    connection.row_factory = sqlite3.Row
+    create_tables()
 
-    try:
-        cursor = connection.cursor()
-
-        cursor.execute("""
+    with get_connection() as connection:
+        rows = connection.execute("""
             SELECT
                 id,
                 job_title,
@@ -72,44 +80,19 @@ def get_saved_jobs():
                 created_at
             FROM jobs
             ORDER BY id DESC
-        """)
+        """).fetchall()
 
-        rows = cursor.fetchall()
-
-        jobs = []
-
-        for row in rows:
-            job = dict(row)
-            job["extracted_data"] = json.loads(job["extracted_data"])
-            jobs.append(job)
-
-        return jobs
-
-    finally:
-        connection.close()
+        return rows
 
 
 def get_job_by_id(job_id: int):
-    connection = sqlite3.connect(DB_PATH)
-    connection.row_factory = sqlite3.Row
+    create_tables()
 
-    try:
-        cursor = connection.cursor()
+    with get_connection() as connection:
+        row = connection.execute("""
+            SELECT *
+            FROM jobs
+            WHERE id = %s
+        """, (job_id,)).fetchone()
 
-        cursor.execute(
-            "SELECT * FROM jobs WHERE id = ?",
-            (job_id,)
-        )
-
-        row = cursor.fetchone()
-
-        if row is None:
-            return None
-
-        job = dict(row)
-        job["extracted_data"] = json.loads(job["extracted_data"])
-
-        return job
-
-    finally:
-        connection.close()
+        return row
